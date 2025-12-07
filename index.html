@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sneaker Drop Market - Classroom Economics Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        .gradient-bg { background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%); }
+        .buyer-card { background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%); border-color: #3b82f6; }
+        .seller-card { background: linear-gradient(180deg, #d1fae5 0%, #a7f3d0 100%); border-color: #10b981; }
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .card-appear { animation: cardAppear 0.5s ease-out; }
+        @keyframes cardAppear {
+            from { transform: scale(0.8) rotateY(90deg); opacity: 0; }
+            to { transform: scale(1) rotateY(0); opacity: 1; }
+        }
+        .live-dot { animation: livePulse 1.5s infinite; }
+        @keyframes livePulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.2); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div id="root"></div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <!-- React -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // ============================================================
+        // 🔥 FIREBASE CONFIGURATION - REPLACE WITH YOUR OWN CONFIG
+        // ============================================================
+        // 1. Go to https://console.firebase.google.com
+        // 2. Create a new project (or use existing)
+        // 3. Click "Realtime Database" → Create Database → Start in TEST MODE
+        // 4. Click the gear icon → Project Settings → scroll to "Your apps"
+        // 5. Click "</>" (Web) → Register app → Copy the firebaseConfig object
+        // 6. Paste it below, replacing the placeholder values
+        // ============================================================
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyCB8KpMXFD6jH7u_wO2Exlo6oD5tzbyUDY",
+            authDomain: "econ-game-d5e0a.firebaseapp.com",
+            databaseURL: "https://econ-game-d5e0a-default-rtdb.firebaseio.com",
+            projectId: "econ-game-d5e0a",
+            storageBucket: "econ-game-d5e0a.firebasestorage.app",
+            messagingSenderId: "825918376142",
+            appId: "1:825918376142:web:9a8f7d611c1d46c917689f"
+        };
+
+        // Initialize Firebase
+        let db = null;
+        let firebaseInitialized = false;
+        
+        try {
+            if (firebaseConfig.apiKey !== "YOUR_API_KEY") {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+                firebaseInitialized = true;
+            }
+        } catch (error) {
+            console.error("Firebase initialization error:", error);
+        }
+
+        // Default card configurations
+        const DEFAULT_BUYER_VALUES = [80, 80, 90, 90, 100, 100, 100, 110, 110, 110, 120, 120, 130, 140, 150, 150];
+        const DEFAULT_SELLER_VALUES = [70, 70, 80, 80, 90, 90, 100, 100, 100, 110, 110, 120, 120, 130];
+
+        // Generate unique game code
+        const generateGameCode = () => {
+            return Math.random().toString(36).substring(2, 8).toUpperCase();
+        };
+
+        // Shuffle array
+        const shuffleArray = (array) => {
+            const shuffled = [...array];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return shuffled;
+        };
+
+        // Main App Component
+        function App() {
+            const [view, setView] = useState('home');
+            const [gameCode, setGameCode] = useState('');
+            const [gameState, setGameState] = useState(null);
+            const [playerCard, setPlayerCard] = useState(null);
+            const [playerName, setPlayerName] = useState('');
+            const [playerId, setPlayerId] = useState(() => 
+                localStorage.getItem('sneakerPlayerId') || `player_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+            );
+
+            // Save player ID
+            useEffect(() => {
+                localStorage.setItem('sneakerPlayerId', playerId);
+            }, [playerId]);
+
+            // Check if Firebase is configured
+            if (!firebaseInitialized) {
+                return <SetupInstructions />;
+            }
+
+            return (
+                <div className="min-h-screen">
+                    {view === 'home' && (
+                        <HomeScreen 
+                            setView={setView}
+                            setGameCode={setGameCode}
+                        />
+                    )}
+                    {view === 'teacher-setup' && (
+                        <TeacherSetup 
+                            setView={setView}
+                            setGameCode={setGameCode}
+                        />
+                    )}
+                    {view === 'teacher-game' && (
+                        <TeacherGame 
+                            gameCode={gameCode}
+                            setView={setView}
+                        />
+                    )}
+                    {view === 'student-join' && (
+                        <StudentJoin 
+                            setView={setView}
+                            gameCode={gameCode}
+                            setGameCode={setGameCode}
+                            playerId={playerId}
+                            playerName={playerName}
+                            setPlayerName={setPlayerName}
+                            setPlayerCard={setPlayerCard}
+                        />
+                    )}
+                    {view === 'student-card' && (
+                        <StudentCard 
+                            gameCode={gameCode}
+                            playerCard={playerCard}
+                            playerName={playerName}
+                            playerId={playerId}
+                            setView={setView}
+                        />
+                    )}
+                </div>
+            );
+        }
+
+        // Setup Instructions (shown when Firebase not configured)
+        function SetupInstructions() {
+            return (
+                <div className="gradient-bg min-h-screen flex items-center justify-center p-6">
+                    <div className="bg-white rounded-2xl p-8 max-w-2xl shadow-xl">
+                        <h1 className="text-2xl font-bold text-red-600 mb-4">⚠️ Firebase Setup Required</h1>
+                        <p className="text-gray-600 mb-6">
+                            This game needs Firebase to sync across devices. Follow these steps:
+                        </p>
+                        
+                        <ol className="space-y-4 text-gray-700">
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">1</span>
+                                <span>Go to <a href="https://console.firebase.google.com" target="_blank" className="text-blue-600 underline">console.firebase.google.com</a> and sign in with Google</span>
+                            </li>
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">2</span>
+                                <span>Click <strong>"Create a project"</strong> → name it (e.g., "sneaker-market") → Continue</span>
+                            </li>
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">3</span>
+                                <span>Disable Google Analytics (not needed) → Create Project</span>
+                            </li>
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">4</span>
+                                <span>In the sidebar, click <strong>"Build" → "Realtime Database"</strong> → Create Database</span>
+                            </li>
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">5</span>
+                                <span>Choose a location → <strong>"Start in test mode"</strong> → Enable</span>
+                            </li>
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">6</span>
+                                <span>Click the <strong>⚙️ gear icon</strong> → Project Settings → scroll down to "Your apps"</span>
+                            </li>
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">7</span>
+                                <span>Click the <strong>&lt;/&gt; (Web)</strong> icon → Register app → Copy the config</span>
+                            </li>
+                            <li className="flex gap-3">
+                                <span className="bg-blue-100 text-blue-800 font-bold rounded-full w-6 h-6 flex items-center justify-center flex-shrink-0">8</span>
+                                <span>Open <strong>index.html</strong> and replace the <code className="bg-gray-100 px-1 rounded">firebaseConfig</code> object with your values</span>
+                            </li>
+                        </ol>
+
+                        <div className="mt-6 p-4 bg-gray-100 rounded-lg">
+                            <p className="text-sm text-gray-600 mb-2">Your config will look like this:</p>
+                            <pre className="text-xs overflow-x-auto">{`const firebaseConfig = {
+    apiKey: "AIzaSy...",
+    authDomain: "your-project.firebaseapp.com",
+    databaseURL: "https://your-project-default-rtdb.firebaseio.com",
+    projectId: "your-project",
+    ...
+};`}</pre>
+                        </div>
+
+                        <div className="mt-6 p-4 bg-yellow-50 rounded-lg">
+                            <p className="text-sm text-yellow-800">
+                                <strong>💡 Tip:</strong> "Test mode" expires after 30 days. For longer use, update your 
+                                database rules to allow read/write access.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Home Screen
+        function HomeScreen({ setView, setGameCode }) {
+            return (
+                <div className="gradient-bg min-h-screen flex flex-col items-center justify-center p-6">
+                    <div className="text-center mb-12">
+                        <h1 className="text-5xl md:text-6xl font-bold text-white mb-4">👟 Sneaker Drop</h1>
+                        <p className="text-xl text-blue-200">Supply & Demand Market Simulation</p>
+                        <div className="flex items-center justify-center gap-2 mt-4">
+                            <span className="live-dot w-2 h-2 bg-green-400 rounded-full"></span>
+                            <span className="text-green-300 text-sm">Real-time multiplayer</span>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col md:flex-row gap-6">
+                        <button
+                            onClick={() => setView('teacher-setup')}
+                            className="bg-white text-blue-900 px-8 py-4 rounded-xl font-bold text-lg hover:bg-blue-50 transition shadow-lg"
+                        >
+                            🎓 Teacher: Start New Game
+                        </button>
+                        <button
+                            onClick={() => setView('student-join')}
+                            className="bg-blue-500 text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-blue-600 transition shadow-lg"
+                        >
+                            📱 Student: Join Game
+                        </button>
+                    </div>
+
+                    <div className="mt-12 text-center text-blue-200 text-sm max-w-md">
+                        <p>Works on any device — Chromebooks, phones, tablets!</p>
+                    </div>
+                </div>
+            );
+        }
+
+        // Teacher Setup
+        function TeacherSetup({ setView, setGameCode }) {
+            const [numStudents, setNumStudents] = useState(24);
+            const [buyerRatio, setBuyerRatio] = useState(55);
+            const [creating, setCreating] = useState(false);
+
+            const handleStartGame = async () => {
+                setCreating(true);
+                
+                const numBuyers = Math.round(numStudents * (buyerRatio / 100));
+                const numSellers = numStudents - numBuyers;
+
+                // Create buyer cards
+                const buyerValues = [];
+                for (let i = 0; i < numBuyers; i++) {
+                    buyerValues.push(DEFAULT_BUYER_VALUES[i % DEFAULT_BUYER_VALUES.length]);
+                }
+
+                // Create seller cards
+                const sellerValues = [];
+                for (let i = 0; i < numSellers; i++) {
+                    sellerValues.push(DEFAULT_SELLER_VALUES[i % DEFAULT_SELLER_VALUES.length]);
+                }
+
+                // Create all cards as an object (Firebase prefers objects over arrays)
+                const cards = {};
+                buyerValues.forEach((value, i) => {
+                    cards[`B${i + 1}`] = {
+                        id: `B${i + 1}`,
+                        type: 'buyer',
+                        value,
+                        claimed: false,
+                        claimedBy: null,
+                        claimedById: null,
+                        traded: false
+                    };
+                });
+                sellerValues.forEach((value, i) => {
+                    cards[`S${i + 1}`] = {
+                        id: `S${i + 1}`,
+                        type: 'seller',
+                        value,
+                        claimed: false,
+                        claimedBy: null,
+                        claimedById: null,
+                        traded: false
+                    };
+                });
+
+                const code = generateGameCode();
+
+                // Save to Firebase
+                await db.ref(`games/${code}`).set({
+                    gameCode: code,
+                    phase: 'joining',
+                    round: 1,
+                    cards,
+                    trades: {},
+                    createdAt: Date.now()
+                });
+
+                setGameCode(code);
+                setView('teacher-game');
+            };
+
+            return (
+                <div className="gradient-bg min-h-screen p-6">
+                    <div className="max-w-lg mx-auto">
+                        <button
+                            onClick={() => setView('home')}
+                            className="text-blue-200 hover:text-white mb-6 flex items-center gap-2"
+                        >
+                            ← Back
+                        </button>
+
+                        <div className="bg-white rounded-2xl p-8 shadow-xl">
+                            <h2 className="text-2xl font-bold text-gray-800 mb-6">🎓 Setup New Game</h2>
+
+                            <div className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Number of Students
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="6"
+                                        max="40"
+                                        value={numStudents}
+                                        onChange={(e) => setNumStudents(parseInt(e.target.value) || 24)}
+                                        className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-lg focus:border-blue-500 focus:outline-none"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Buyer Percentage: {buyerRatio}%
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="40"
+                                        max="70"
+                                        value={buyerRatio}
+                                        onChange={(e) => setBuyerRatio(parseInt(e.target.value))}
+                                        className="w-full"
+                                    />
+                                    <div className="flex justify-between text-sm text-gray-500 mt-1">
+                                        <span>{Math.round(numStudents * (buyerRatio / 100))} Buyers</span>
+                                        <span>{numStudents - Math.round(numStudents * (buyerRatio / 100))} Sellers</span>
+                                    </div>
+                                </div>
+
+                                <div className="bg-blue-50 rounded-xl p-4">
+                                    <h3 className="font-medium text-blue-900 mb-2">Card Distribution Preview</h3>
+                                    <div className="grid grid-cols-2 gap-4 text-sm">
+                                        <div>
+                                            <p className="text-blue-700 font-medium">Buyers (Max Price)</p>
+                                            <p className="text-blue-600">$80 - $150 range</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-green-700 font-medium">Sellers (Min Price)</p>
+                                            <p className="text-green-600">$70 - $130 range</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button
+                                    onClick={handleStartGame}
+                                    disabled={creating}
+                                    className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition disabled:opacity-50"
+                                >
+                                    {creating ? 'Creating...' : 'Start Game 🚀'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Teacher Game Dashboard
+        function TeacherGame({ gameCode, setView }) {
+            const [gameState, setGameState] = useState(null);
+            const [showTradeModal, setShowTradeModal] = useState(false);
+            const chartRef = useRef(null);
+            const chartInstance = useRef(null);
+
+            // Subscribe to game updates
+            useEffect(() => {
+                const gameRef = db.ref(`games/${gameCode}`);
+                const unsubscribe = gameRef.on('value', (snapshot) => {
+                    const data = snapshot.val();
+                    if (data) {
+                        // Convert cards object to array for easier handling
+                        const cardsArray = data.cards ? Object.values(data.cards) : [];
+                        const tradesArray = data.trades ? Object.values(data.trades) : [];
+                        setGameState({ ...data, cardsArray, tradesArray });
+                    }
+                });
+
+                return () => gameRef.off('value', unsubscribe);
+            }, [gameCode]);
+
+            // Update chart when results change
+            useEffect(() => {
+                if (gameState?.phase === 'results' && chartRef.current && gameState.tradesArray?.length > 0) {
+                    if (chartInstance.current) {
+                        chartInstance.current.destroy();
+                    }
+
+                    const prices = gameState.tradesArray.map(t => t.price);
+                    const buckets = {};
+                    prices.forEach(p => {
+                        const bucket = Math.floor(p / 10) * 10;
+                        buckets[bucket] = (buckets[bucket] || 0) + 1;
+                    });
+
+                    const labels = Object.keys(buckets).sort((a, b) => a - b).map(k => `$${k}-${parseInt(k)+9}`);
+                    const data = Object.keys(buckets).sort((a, b) => a - b).map(k => buckets[k]);
+
+                    chartInstance.current = new Chart(chartRef.current, {
+                        type: 'bar',
+                        data: {
+                            labels,
+                            datasets: [{
+                                label: 'Number of Trades',
+                                data,
+                                backgroundColor: '#3b82f6',
+                                borderRadius: 8
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: { display: false },
+                                title: { display: true, text: 'Price Distribution' }
+                            },
+                            scales: {
+                                y: { beginAtZero: true, ticks: { stepSize: 1 } }
+                            }
+                        }
+                    });
+                }
+            }, [gameState?.phase, gameState?.tradesArray]);
+
+            if (!gameState) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center">
+                        <div className="text-center">
+                            <div className="animate-spin w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full mx-auto mb-4"></div>
+                            <p className="text-gray-600">Loading game...</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            const cards = gameState.cardsArray || [];
+            const trades = gameState.tradesArray || [];
+            const claimedCount = cards.filter(c => c.claimed).length;
+
+            const updatePhase = async (newPhase) => {
+                await db.ref(`games/${gameCode}/phase`).set(newPhase);
+            };
+
+            const nextRound = async (shockType) => {
+                const updates = {};
+                
+                // Reset all cards
+                cards.forEach(card => {
+                    updates[`cards/${card.id}/traded`] = false;
+                    updates[`cards/${card.id}/claimed`] = false;
+                    updates[`cards/${card.id}/claimedBy`] = null;
+                    updates[`cards/${card.id}/claimedById`] = null;
+                });
+
+                // Apply shocks
+                if (shockType === 'supply') {
+                    // Remove high-cost sellers
+                    cards.filter(c => c.type === 'seller' && c.value >= 120).forEach(c => {
+                        updates[`cards/${c.id}`] = null;
+                    });
+                } else if (shockType === 'demand') {
+                    // Add high-value buyers
+                    const timestamp = Date.now();
+                    updates[`cards/B_${timestamp}_1`] = { id: `B_${timestamp}_1`, type: 'buyer', value: 140, claimed: false, claimedBy: null, claimedById: null, traded: false };
+                    updates[`cards/B_${timestamp}_2`] = { id: `B_${timestamp}_2`, type: 'buyer', value: 150, claimed: false, claimedBy: null, claimedById: null, traded: false };
+                    updates[`cards/B_${timestamp}_3`] = { id: `B_${timestamp}_3`, type: 'buyer', value: 160, claimed: false, claimedBy: null, claimedById: null, traded: false };
+                }
+
+                updates['round'] = gameState.round + 1;
+                updates['phase'] = 'joining';
+                updates['trades'] = null;
+
+                await db.ref(`games/${gameCode}`).update(updates);
+            };
+
+            const endGame = async () => {
+                await db.ref(`games/${gameCode}`).remove();
+                setView('home');
+            };
+
+            const addTrade = async (buyerId, sellerId, price) => {
+                const buyer = cards.find(c => c.id === buyerId);
+                const seller = cards.find(c => c.id === sellerId);
+
+                const tradeId = `trade_${Date.now()}`;
+                const updates = {};
+                updates[`cards/${buyerId}/traded`] = true;
+                updates[`cards/${sellerId}/traded`] = true;
+                updates[`trades/${tradeId}`] = {
+                    id: tradeId,
+                    buyerId,
+                    sellerId,
+                    buyerName: buyer?.claimedBy || 'Unknown',
+                    sellerName: seller?.claimedBy || 'Unknown',
+                    price: parseInt(price),
+                    timestamp: Date.now()
+                };
+
+                await db.ref(`games/${gameCode}`).update(updates);
+                setShowTradeModal(false);
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-100">
+                    {/* Header */}
+                    <div className="gradient-bg text-white p-4">
+                        <div className="max-w-6xl mx-auto flex items-center justify-between">
+                            <div>
+                                <h1 className="text-2xl font-bold">👟 Sneaker Drop Market</h1>
+                                <p className="text-blue-200">Round {gameState.round}</p>
+                            </div>
+                            <div className="text-right">
+                                <div className="flex items-center gap-2 justify-end mb-1">
+                                    <span className="live-dot w-2 h-2 bg-green-400 rounded-full"></span>
+                                    <span className="text-green-300 text-xs">LIVE</span>
+                                </div>
+                                <p className="text-blue-200 text-sm">Game Code</p>
+                                <p className="text-4xl font-bold tracking-wider">{gameCode}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="max-w-6xl mx-auto p-6">
+                        {/* Phase Banner */}
+                        <div className={`rounded-xl p-4 mb-6 text-center ${
+                            gameState.phase === 'joining' ? 'bg-yellow-100 text-yellow-800' :
+                            gameState.phase === 'trading' ? 'bg-green-100 text-green-800' :
+                            'bg-blue-100 text-blue-800'
+                        }`}>
+                            <p className="text-2xl font-bold">
+                                {gameState.phase === 'joining' && '📱 Students Joining...'}
+                                {gameState.phase === 'trading' && '🤝 Trading in Progress!'}
+                                {gameState.phase === 'results' && '📊 Round Complete!'}
+                            </p>
+                            <p className="text-sm mt-1">
+                                {gameState.phase === 'joining' && `${claimedCount} / ${cards.length} students have cards`}
+                                {gameState.phase === 'trading' && `${trades.length} trades completed`}
+                                {gameState.phase === 'results' && `${trades.length} total trades this round`}
+                            </p>
+                        </div>
+
+                        {/* Stats Grid */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                            <div className="bg-white rounded-xl p-4 shadow">
+                                <p className="text-gray-500 text-sm">Buyers</p>
+                                <p className="text-3xl font-bold text-blue-600">
+                                    {cards.filter(c => c.type === 'buyer').length}
+                                </p>
+                            </div>
+                            <div className="bg-white rounded-xl p-4 shadow">
+                                <p className="text-gray-500 text-sm">Sellers</p>
+                                <p className="text-3xl font-bold text-green-600">
+                                    {cards.filter(c => c.type === 'seller').length}
+                                </p>
+                            </div>
+                            <div className="bg-white rounded-xl p-4 shadow">
+                                <p className="text-gray-500 text-sm">Trades</p>
+                                <p className="text-3xl font-bold text-purple-600">
+                                    {trades.length}
+                                </p>
+                            </div>
+                            <div className="bg-white rounded-xl p-4 shadow">
+                                <p className="text-gray-500 text-sm">Avg Price</p>
+                                <p className="text-3xl font-bold text-orange-600">
+                                    ${trades.length > 0 
+                                        ? Math.round(trades.reduce((sum, t) => sum + t.price, 0) / trades.length)
+                                        : '—'}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Control Buttons */}
+                        <div className="flex flex-wrap gap-4 mb-6">
+                            {gameState.phase === 'joining' && (
+                                <button
+                                    onClick={() => updatePhase('trading')}
+                                    className="bg-green-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-green-700 transition"
+                                >
+                                    ▶️ Start Trading Round
+                                </button>
+                            )}
+                            {gameState.phase === 'trading' && (
+                                <>
+                                    <button
+                                        onClick={() => setShowTradeModal(true)}
+                                        className="bg-purple-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-purple-700 transition"
+                                    >
+                                        ➕ Record Trade (Manual)
+                                    </button>
+                                    <button
+                                        onClick={() => updatePhase('results')}
+                                        className="bg-red-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-red-700 transition"
+                                    >
+                                        ⏹️ End Round
+                                    </button>
+                                </>
+                            )}
+                            {gameState.phase === 'results' && (
+                                <>
+                                    <button
+                                        onClick={() => nextRound('normal')}
+                                        className="bg-blue-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-blue-700 transition"
+                                    >
+                                        ➡️ Next Round (Same Cards)
+                                    </button>
+                                    <button
+                                        onClick={() => nextRound('supply')}
+                                        className="bg-green-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-green-700 transition"
+                                    >
+                                        📦 Supply Shock
+                                    </button>
+                                    <button
+                                        onClick={() => nextRound('demand')}
+                                        className="bg-orange-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-orange-700 transition"
+                                    >
+                                        🔥 Demand Shock
+                                    </button>
+                                </>
+                            )}
+                            <button
+                                onClick={endGame}
+                                className="bg-gray-400 text-white px-6 py-3 rounded-xl font-bold hover:bg-gray-500 transition"
+                            >
+                                🏠 End Game
+                            </button>
+                        </div>
+
+                        {/* Results Section */}
+                        {gameState.phase === 'results' && trades.length > 0 && (
+                            <div className="grid md:grid-cols-2 gap-6 mb-6">
+                                <div className="bg-white rounded-xl p-6 shadow">
+                                    <h3 className="font-bold text-lg mb-4">📊 Price Distribution</h3>
+                                    <canvas ref={chartRef}></canvas>
+                                </div>
+                                <div className="bg-white rounded-xl p-6 shadow">
+                                    <h3 className="font-bold text-lg mb-4">📈 Key Insights</h3>
+                                    <div className="space-y-3">
+                                        <div className="flex justify-between p-3 bg-blue-50 rounded-lg">
+                                            <span>Average Price</span>
+                                            <span className="font-bold">
+                                                ${Math.round(trades.reduce((sum, t) => sum + t.price, 0) / trades.length)}
+                                            </span>
+                                        </div>
+                                        <div className="flex justify-between p-3 bg-green-50 rounded-lg">
+                                            <span>Lowest Trade</span>
+                                            <span className="font-bold">${Math.min(...trades.map(t => t.price))}</span>
+                                        </div>
+                                        <div className="flex justify-between p-3 bg-orange-50 rounded-lg">
+                                            <span>Highest Trade</span>
+                                            <span className="font-bold">${Math.max(...trades.map(t => t.price))}</span>
+                                        </div>
+                                        <div className="flex justify-between p-3 bg-red-50 rounded-lg">
+                                            <span>Couldn't Trade</span>
+                                            <span className="font-bold">
+                                                {cards.filter(c => c.claimed && !c.traded).length} students
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Card Grid */}
+                        <div className="bg-white rounded-xl p-6 shadow">
+                            <h3 className="font-bold text-lg mb-4">🎴 All Cards (Live)</h3>
+                            <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+                                {cards.map(card => (
+                                    <div
+                                        key={card.id}
+                                        className={`p-3 rounded-lg border-2 text-center transition-all ${
+                                            card.traded ? 'opacity-40' :
+                                            card.claimed ? (card.type === 'buyer' ? 'buyer-card' : 'seller-card') :
+                                            'bg-gray-100 border-gray-300'
+                                        }`}
+                                    >
+                                        <p className="text-xs font-bold uppercase">
+                                            {card.type === 'buyer' ? '👟 Buy' : '💰 Sell'}
+                                        </p>
+                                        <p className="text-lg font-bold">${card.value}</p>
+                                        <p className="text-xs truncate">
+                                            {card.claimed ? card.claimedBy : '—'}
+                                        </p>
+                                        {card.traded && <p className="text-xs text-gray-500">✓ Traded</p>}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Trade History */}
+                        {trades.length > 0 && (
+                            <div className="bg-white rounded-xl p-6 shadow mt-6">
+                                <h3 className="font-bold text-lg mb-4">📝 Trade History</h3>
+                                <div className="space-y-2 max-h-60 overflow-y-auto">
+                                    {trades.sort((a, b) => b.timestamp - a.timestamp).map((trade) => (
+                                        <div key={trade.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                                            <span className="text-sm">
+                                                {trade.buyerName} ↔️ {trade.sellerName}
+                                            </span>
+                                            <span className="font-bold text-green-600">${trade.price}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Trade Modal */}
+                    {showTradeModal && (
+                        <TradeModal
+                            cards={cards}
+                            onClose={() => setShowTradeModal(false)}
+                            onSubmit={addTrade}
+                        />
+                    )}
+                </div>
+            );
+        }
+
+        // Trade Modal (for teacher manual entry)
+        function TradeModal({ cards, onClose, onSubmit }) {
+            const [buyerId, setBuyerId] = useState('');
+            const [sellerId, setSellerId] = useState('');
+            const [price, setPrice] = useState('');
+
+            const availableBuyers = cards.filter(c => c.type === 'buyer' && c.claimed && !c.traded);
+            const availableSellers = cards.filter(c => c.type === 'seller' && c.claimed && !c.traded);
+
+            return (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-2xl p-6 max-w-md w-full">
+                        <h3 className="text-xl font-bold mb-4">Record a Trade</h3>
+                        
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium mb-1">Buyer</label>
+                                <select
+                                    value={buyerId}
+                                    onChange={(e) => setBuyerId(e.target.value)}
+                                    className="w-full p-3 border-2 rounded-xl"
+                                >
+                                    <option value="">Select buyer...</option>
+                                    {availableBuyers.map(c => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.claimedBy} (Max ${c.value})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium mb-1">Seller</label>
+                                <select
+                                    value={sellerId}
+                                    onChange={(e) => setSellerId(e.target.value)}
+                                    className="w-full p-3 border-2 rounded-xl"
+                                >
+                                    <option value="">Select seller...</option>
+                                    {availableSellers.map(c => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.claimedBy} (Min ${c.value})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium mb-1">Trade Price</label>
+                                <input
+                                    type="number"
+                                    value={price}
+                                    onChange={(e) => setPrice(e.target.value)}
+                                    placeholder="$"
+                                    className="w-full p-3 border-2 rounded-xl"
+                                />
+                            </div>
+
+                            <div className="flex gap-3">
+                                <button onClick={onClose} className="flex-1 py-3 border-2 rounded-xl font-medium">
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={() => buyerId && sellerId && price && onSubmit(buyerId, sellerId, price)}
+                                    className="flex-1 py-3 bg-green-600 text-white rounded-xl font-medium"
+                                >
+                                    Record Trade
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Student Join
+        function StudentJoin({ setView, gameCode, setGameCode, playerId, playerName, setPlayerName, setPlayerCard }) {
+            const [inputCode, setInputCode] = useState(gameCode || '');
+            const [error, setError] = useState('');
+            const [gameState, setGameState] = useState(null);
+            const [loading, setLoading] = useState(false);
+
+            const handleFindGame = async () => {
+                setLoading(true);
+                setError('');
+                
+                const snapshot = await db.ref(`games/${inputCode.toUpperCase()}`).once('value');
+                const data = snapshot.val();
+                
+                if (data) {
+                    setGameCode(inputCode.toUpperCase());
+                    const cardsArray = data.cards ? Object.values(data.cards) : [];
+                    setGameState({ ...data, cardsArray });
+                } else {
+                    setError('Game not found. Check the code and try again.');
+                }
+                setLoading(false);
+            };
+
+            const claimCard = async (cardId) => {
+                if (!playerName.trim()) {
+                    setError('Please enter your name first');
+                    return;
+                }
+
+                const card = gameState.cardsArray.find(c => c.id === cardId);
+                
+                // Check if already claimed (in case of race condition)
+                const snapshot = await db.ref(`games/${gameCode}/cards/${cardId}/claimed`).once('value');
+                if (snapshot.val()) {
+                    setError('This card was just claimed! Pick another.');
+                    // Refresh game state
+                    handleFindGame();
+                    return;
+                }
+
+                // Claim the card
+                await db.ref(`games/${gameCode}/cards/${cardId}`).update({
+                    claimed: true,
+                    claimedBy: playerName.trim(),
+                    claimedById: playerId
+                });
+
+                setPlayerCard({ ...card, claimedBy: playerName.trim() });
+                setView('student-card');
+            };
+
+            return (
+                <div className="gradient-bg min-h-screen p-6">
+                    <div className="max-w-md mx-auto">
+                        <button
+                            onClick={() => setView('home')}
+                            className="text-blue-200 hover:text-white mb-6 flex items-center gap-2"
+                        >
+                            ← Back
+                        </button>
+
+                        <div className="bg-white rounded-2xl p-6 shadow-xl">
+                            <h2 className="text-2xl font-bold text-gray-800 mb-6">📱 Join Game</h2>
+
+                            {!gameState ? (
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                            Enter Game Code
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={inputCode}
+                                            onChange={(e) => setInputCode(e.target.value.toUpperCase())}
+                                            placeholder="ABC123"
+                                            maxLength={6}
+                                            className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl text-2xl text-center font-bold tracking-widest focus:border-blue-500 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+
+                                    <button
+                                        onClick={handleFindGame}
+                                        disabled={loading || inputCode.length < 6}
+                                        className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition disabled:opacity-50"
+                                    >
+                                        {loading ? 'Finding...' : 'Find Game'}
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    <div className="bg-green-50 rounded-xl p-4 text-center">
+                                        <p className="text-green-600 font-medium">✓ Game Found!</p>
+                                        <p className="text-gray-600 text-sm">Round {gameState.round} • {gameState.phase}</p>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                            Your Name
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={playerName}
+                                            onChange={(e) => setPlayerName(e.target.value)}
+                                            placeholder="Enter your name"
+                                            className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+
+                                    <div>
+                                        <p className="text-sm font-medium text-gray-700 mb-3">
+                                            Choose an available card:
+                                        </p>
+                                        <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto">
+                                            {gameState.cardsArray.filter(c => !c.claimed).map(card => (
+                                                <button
+                                                    key={card.id}
+                                                    onClick={() => claimCard(card.id)}
+                                                    className={`p-3 rounded-lg border-2 text-center transition hover:scale-105 ${
+                                                        card.type === 'buyer' ? 'buyer-card hover:border-blue-400' : 'seller-card hover:border-green-400'
+                                                    }`}
+                                                >
+                                                    <p className="text-xs font-bold">{card.type === 'buyer' ? '👟' : '💰'}</p>
+                                                    <p className="text-sm font-bold">${card.value}</p>
+                                                </button>
+                                            ))}
+                                        </div>
+                                        {gameState.cardsArray.filter(c => !c.claimed).length === 0 && (
+                                            <p className="text-center text-gray-500 py-4">No cards available. Wait for the next round!</p>
+                                        )}
+                                    </div>
+
+                                    <button
+                                        onClick={() => {
+                                            setGameState(null);
+                                            setError('');
+                                        }}
+                                        className="w-full py-2 text-gray-500 hover:text-gray-700"
+                                    >
+                                        ← Enter different code
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Student Card View
+        function StudentCard({ gameCode, playerCard, playerName, playerId, setView }) {
+            const [gameState, setGameState] = useState(null);
+            const [showTradeForm, setShowTradeForm] = useState(false);
+            const [tradePartner, setTradePartner] = useState('');
+            const [tradePrice, setTradePrice] = useState('');
+            const [submitting, setSubmitting] = useState(false);
+            const [error, setError] = useState('');
+
+            // Subscribe to game updates
+            useEffect(() => {
+                const gameRef = db.ref(`games/${gameCode}`);
+                const unsubscribe = gameRef.on('value', (snapshot) => {
+                    const data = snapshot.val();
+                    if (data) {
+                        const cardsArray = data.cards ? Object.values(data.cards) : [];
+                        const tradesArray = data.trades ? Object.values(data.trades) : [];
+                        setGameState({ ...data, cardsArray, tradesArray });
+                    }
+                });
+
+                return () => gameRef.off('value', unsubscribe);
+            }, [gameCode]);
+
+            const currentCard = gameState?.cardsArray?.find(c => c.id === playerCard.id);
+            const isTraded = currentCard?.traded;
+
+            const submitTrade = async () => {
+                if (!tradePartner || !tradePrice) return;
+                
+                setSubmitting(true);
+                setError('');
+
+                const price = parseInt(tradePrice);
+                
+                // Validate price
+                if (playerCard.type === 'buyer' && price > playerCard.value) {
+                    setError(`You can't pay more than $${playerCard.value}!`);
+                    setSubmitting(false);
+                    return;
+                }
+                if (playerCard.type === 'seller' && price < playerCard.value) {
+                    setError(`You can't accept less than $${playerCard.value}!`);
+                    setSubmitting(false);
+                    return;
+                }
+
+                // Find partner's card
+                const partnerCard = gameState.cardsArray.find(c => 
+                    c.claimedBy?.toLowerCase() === tradePartner.toLowerCase() && 
+                    c.type !== playerCard.type &&
+                    !c.traded
+                );
+
+                if (!partnerCard) {
+                    setError('Partner not found or already traded.');
+                    setSubmitting(false);
+                    return;
+                }
+
+                // Record trade
+                const tradeId = `trade_${Date.now()}`;
+                const updates = {};
+                updates[`cards/${playerCard.id}/traded`] = true;
+                updates[`cards/${partnerCard.id}/traded`] = true;
+                updates[`trades/${tradeId}`] = {
+                    id: tradeId,
+                    buyerId: playerCard.type === 'buyer' ? playerCard.id : partnerCard.id,
+                    sellerId: playerCard.type === 'seller' ? playerCard.id : partnerCard.id,
+                    buyerName: playerCard.type === 'buyer' ? playerName : tradePartner,
+                    sellerName: playerCard.type === 'seller' ? playerName : tradePartner,
+                    price,
+                    timestamp: Date.now()
+                };
+
+                await db.ref(`games/${gameCode}`).update(updates);
+                setShowTradeForm(false);
+                setSubmitting(false);
+            };
+
+            return (
+                <div className={`min-h-screen p-6 ${playerCard.type === 'buyer' ? 'bg-blue-50' : 'bg-green-50'}`}>
+                    <div className="max-w-md mx-auto">
+                        <div className="text-center mb-4">
+                            <div className="flex items-center justify-center gap-2 mb-2">
+                                <span className="live-dot w-2 h-2 bg-green-500 rounded-full"></span>
+                                <span className="text-green-600 text-sm font-medium">Connected</span>
+                            </div>
+                            <p className="text-gray-600">Welcome, {playerName}!</p>
+                            <p className="text-sm text-gray-500">
+                                Game: {gameCode} • Round {gameState?.round} • {gameState?.phase}
+                            </p>
+                        </div>
+
+                        <div className={`card-appear rounded-3xl p-8 shadow-2xl border-4 ${
+                            playerCard.type === 'buyer' ? 'buyer-card border-blue-400' : 'seller-card border-green-400'
+                        }`}>
+                            <div className="text-center">
+                                <p className="text-6xl mb-4">{playerCard.type === 'buyer' ? '👟' : '💰'}</p>
+                                <p className={`text-2xl font-bold uppercase tracking-wider mb-2 ${
+                                    playerCard.type === 'buyer' ? 'text-blue-800' : 'text-green-800'
+                                }`}>
+                                    {playerCard.type}
+                                </p>
+                                <p className={`text-lg mb-4 ${
+                                    playerCard.type === 'buyer' ? 'text-blue-600' : 'text-green-600'
+                                }`}>
+                                    {playerCard.type === 'buyer' ? 'Maximum Price' : 'Minimum Price'}
+                                </p>
+                                <p className={`text-7xl font-bold ${
+                                    playerCard.type === 'buyer' ? 'text-blue-900' : 'text-green-900'
+                                }`}>
+                                    ${playerCard.value}
+                                </p>
+                            </div>
+
+                            {isTraded && (
+                                <div className="mt-6 bg-white/70 rounded-xl p-4 text-center">
+                                    <p className="text-2xl">✅</p>
+                                    <p className="font-bold text-gray-700">Trade Complete!</p>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="mt-6 bg-white rounded-xl p-4 shadow">
+                            <p className="text-sm text-gray-600 text-center">
+                                {playerCard.type === 'buyer' 
+                                    ? `You want to BUY sneakers. Don't pay more than $${playerCard.value}!`
+                                    : `You want to SELL sneakers. Don't accept less than $${playerCard.value}!`
+                                }
+                            </p>
+                        </div>
+
+                        {!isTraded && gameState?.phase === 'trading' && (
+                            <div className="mt-6">
+                                {!showTradeForm ? (
+                                    <button
+                                        onClick={() => setShowTradeForm(true)}
+                                        className={`w-full py-4 rounded-xl font-bold text-lg text-white transition ${
+                                            playerCard.type === 'buyer' 
+                                                ? 'bg-blue-600 hover:bg-blue-700' 
+                                                : 'bg-green-600 hover:bg-green-700'
+                                        }`}
+                                    >
+                                        🤝 Record My Trade
+                                    </button>
+                                ) : (
+                                    <div className="bg-white rounded-xl p-4 shadow space-y-4">
+                                        <div>
+                                            <label className="block text-sm font-medium mb-1">Partner's Name</label>
+                                            <input
+                                                type="text"
+                                                value={tradePartner}
+                                                onChange={(e) => setTradePartner(e.target.value)}
+                                                placeholder="Enter their name"
+                                                className="w-full p-3 border-2 rounded-xl"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium mb-1">Agreed Price</label>
+                                            <input
+                                                type="number"
+                                                value={tradePrice}
+                                                onChange={(e) => setTradePrice(e.target.value)}
+                                                placeholder="$"
+                                                className="w-full p-3 border-2 rounded-xl"
+                                            />
+                                        </div>
+                                        {error && <p className="text-red-500 text-sm">{error}</p>}
+                                        <div className="flex gap-3">
+                                            <button
+                                                onClick={() => { setShowTradeForm(false); setError(''); }}
+                                                className="flex-1 py-3 border-2 rounded-xl"
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                onClick={submitTrade}
+                                                disabled={submitting}
+                                                className="flex-1 py-3 bg-green-600 text-white rounded-xl font-medium disabled:opacity-50"
+                                            >
+                                                {submitting ? 'Submitting...' : 'Submit'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {gameState?.phase === 'joining' && (
+                            <div className="mt-6 bg-yellow-100 rounded-xl p-4 text-center">
+                                <p className="text-yellow-800 font-medium">⏳ Waiting for trading to start...</p>
+                            </div>
+                        )}
+
+                        {gameState?.phase === 'results' && (
+                            <div className="mt-6 bg-blue-100 rounded-xl p-4 text-center">
+                                <p className="text-blue-800 font-medium">📊 Round complete! Check the board for results.</p>
+                            </div>
+                        )}
+
+                        <button
+                            onClick={() => setView('home')}
+                            className="mt-6 w-full py-3 text-gray-500 hover:text-gray-700"
+                        >
+                            ← Leave Game
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        // Render App
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
